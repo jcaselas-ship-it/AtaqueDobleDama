@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ajedrez Táctico - Ataque Doble de Dama</title>
+    <!-- Carga de Font Awesome para los iconos de ajedrez (v5.15.4) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <!-- Carga de Tone.js para efectos de sonido -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <!-- Configuración y Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        // Colores del tablero
+                        'chess-light': '#d1d5db', // Light Gray (Gray-300)
+                        'chess-dark': '#3b82f6', // Royal Blue (Blue-500)
+                        
+                        // Colores de estado/feedback
+                        'selected-square': '#8b5cf6', // Violet-500 para la Dama seleccionada
+                        'correct-square': '#10b981', // Emerald-500 (Verde)
+                        'incorrect-square': '#ef4444', // Red-500 (Rojo)
+                        
+                        // Colores para las cajas de información 
+                        'status-score': '#f59e0b', // Amber-500 (Usado para Info y Puntuación, y modo Difícil)
+                        'status-level': '#10b981', 
+                        'status-moves': '#3b82f6', // Blue-500 (Usado para Coordenadas y modo Fácil)
+                        
+                        // Nuevo color para los botones de control inferiores
+                        'control-bg': '#4b5563', // Gris Oscuro (Gray-600)
+                        'control-hover': '#6b7280', // Gris Más Claro (Gray-500)
+                        'control-red': '#ef4444', // Rojo para el reinicio total
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Fuentes y estilos personalizados */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1e293b; /* Dark background (Slate-800) */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        /* Contenedor principal del tablero */
+        .board-container-wrapper {
+            max-width: 500px; 
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .chessboard-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            aspect-ratio: 1 / 1; 
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+            border: 8px solid #334155; /* Slate-700 */
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        
+        #game-container {
+            max-width: 550px; 
+        }
+        
+        #primary-controls-info {
+            max-width: 500px; 
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .square {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(3vmin, 5vh, 50px); 
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.2s, transform 0.1s;
+            position: relative;
+        }
+
+        .light {
+            background-color: var(--color-chess-light, #d1d5db); 
+        }
+
+        .dark {
+            background-color: var(--color-chess-dark, #3b82f6);
+        }
+
+        .piece {
+            line-height: 1; 
+            cursor: pointer;
+            pointer-events: none; 
+            transition: all 0.2s ease-in-out; 
+            z-index: 10;
+        }
+        
+        .square:hover:not(.occupied):not(.selected-square):not(.correct-square) {
+            background-color: rgba(255, 255, 0, 0.3) !important;
+        }
+
+        .selected-square {
+            background-color: var(--color-selected-square, #8b5cf6) !important;
+        }
+
+        .correct-square {
+            background-color: var(--color-correct-square, #10b981) !important; 
+        }
+
+        .incorrect-square {
+            animation: pulse-red 0.75s 2;
+        }
+        
+        @keyframes pulse-red {
+            0%, 100% { background-color: rgba(239, 68, 68, 0.5); }
+            50% { background-color: rgba(239, 68, 68, 0.9); }
+        }
+
+        .piece.Q-W {
+            color: white; 
+            text-shadow: 1px 1px 2px #000;
+        }
+        
+        .piece.K-B, .piece.N-B, .piece.B-B, .piece.R-B {
+            color: black;
+            font-weight: 700;
+        }
+
+        .coord-label {
+            transition: opacity 0.3s;
+        }
+        
+        /* Ajuste de diseño para las cajas de información */
+        .info-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 12px;
+            font-size: 0.875rem; 
+            height: 70px; /* Altura fija para alineación */
+            background-color: #334155; /* Slate-700 */
+            border-radius: 8px; /* Ligeramente más cuadrado que antes */
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            transition: all 0.2s;
+        }
+        .info-box p {
+            margin: 0;
+            line-height: 1.2;
+        }
+        
+        /* Ajuste para el Panel de Utilidad (para que encaje con info-box) */
+        #utility-controls-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 4px; /* Menor espacio entre filas de botones */
+            height: 70px; /* Misma altura */
+            background-color: #334155; /* Slate-700 */
+            padding: 4px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+        .utility-btn-row {
+            display: flex;
+            gap: 4px;
+        }
+        .utility-btn {
+            height: 100%;
+            flex: 1;
+            padding: 0; /* padding controlado por la altura total */
+            font-size: 1rem;
+        }
+        
+        /* Estilos para los botones de utilidad (Iconos) */
+        .utility-btn-active-coord {
+            background-color: var(--color-status-moves, #3b82f6) !important; /* Azul para Coords ON */
+            color: white !important;
+        }
+        .utility-btn-active-info {
+            background-color: var(--color-status-score, #f59e0b) !important; /* Ámbar/Naranja para Info ON */
+            color: #1f2937 !important; 
+        }
+        .utility-btn-active-sound {
+            background-color: var(--color-status-level, #10b981) !important; /* Verde para Sonido ON */
+            color: white !important;
+        }
+
+        .utility-btn-inactive {
+            background-color: #4b5563 !important; /* Gris-600 para Inactivo */
+            color: #d1d5db !important; 
+        }
+        
+        /* Estilos para el Switch de Dificultad (Ajuste a Compacto) */
+        .difficulty-switch-wrapper {
+            background-color: #334155; /* Slate-700 */
+            border-radius: 9999px; /* Fully rounded */
+            padding: 4px;
+            width: 100%;
+        }
+        
+        #difficulty-track {
+            display: flex;
+            position: relative;
+            background-color: transparent; /* El wrapper maneja el fondo */
+            width: 100%;
+            height: 100%;
+        }
+
+        .difficulty-option {
+            flex: 1;
+            text-align: center;
+            padding: 4px 10px;
+            font-size: 0.75rem; /* text-xs */
+            font-weight: 700;
+            border-radius: 9999px;
+            transition: all 0.3s ease-in-out;
+            cursor: pointer;
+            z-index: 10; /* Texto sobre el switch */
+        }
+        
+        /* Colores iniciales para el modo Fácil */
+        #difficulty-label-easy {
+            background-color: var(--color-status-moves, #3b82f6);
+            color: white;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+        }
+        
+        #difficulty-label-hard {
+            background-color: transparent;
+            color: #9ca3af; /* Gray-400 */
+        }
+        
+        /* Efecto al cambiar al modo Difícil (checkbox:checked) */
+        .difficulty-switch-wrapper input:checked ~ #difficulty-track #difficulty-label-easy {
+            background-color: transparent;
+            color: #9ca3af;
+            box-shadow: none;
+        }
+        .difficulty-switch-wrapper input:checked ~ #difficulty-track #difficulty-label-hard {
+            background-color: var(--color-status-score, #f59e0b);
+            color: #1f2937; /* Dark text */
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+        }
+        
+        /* Estilos para el Modal de Instrucciones */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .modal-content {
+            background: #2d3748; 
+            color: white;
+            padding: 24px;
+            border-radius: 12px;
+            max-width: 90%;
+            width: 400px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            transform: scale(0.9);
+            transition: transform 0.3s ease-out;
+        }
+        
+        .modal-overlay.active .modal-content {
+            transform: scale(1);
+        }
+    </style>
+</head>
+<body class="p-4">
+
+<!-- Contenedor principal con fondo oscuro y texto claro -->
+<div id="game-container" class="w-full flex flex-col items-center bg-gray-800 text-gray-100 rounded-xl shadow-2xl p-6 lg:p-8">
+    
+    <!-- TÍTULO PRINCIPAL -->
+    <div class="flex justify-center items-center w-full max-w-sm sm:max-w-[500px] mb-6">
+        <h1 class="text-2xl font-extrabold text-white">Ataque Doble de Dama</h1>
+    </div>
+
+    <!-- BLOQUE DE CONTROLES E INFO PRIMARIO (Puntuación y Utilidades) -->
+    <div id="primary-controls-info" class="space-y-4 w-full mb-6">
+        
+        <!-- Contenedor Superior de Información (Nivel, Puntos, Utilidades) -->
+        <div class="grid grid-cols-3 gap-2 sm:gap-4 items-center">
+            
+            <!-- 1. Nivel/Progreso Compacto (info-box) -->
+            <div id="level-info" class="info-box border-l-4 border-status-moves">
+                <p class="font-bold text-center text-base"><span id="current-level-name">---</span></p>
+                <p class="text-xs text-center">Ejercicio: <span id="current-exercise">0</span>/<span id="total-exercises">15</span></p>
+            </div>
+            
+            <!-- 2. Puntuación Total (info-box) -->
+            <div id="score-info" class="info-box border-l-4 border-status-score">
+                <p class="font-bold text-center text-base">Puntos</p>
+                <p class="text-xs text-center"><span id="current-score" class="font-extrabold text-lg text-status-score">0</span></p>
+            </div>
+
+            <!-- 3. PANEL DE UTILIDAD (Iconos) -->
+            <div id="utility-controls-panel">
+                <div class="utility-btn-row flex-1">
+                    <!-- Botón Coordenadas (Azul activo) -->
+                    <button id="coord-toggle" class="utility-btn utility-btn-active-coord font-semibold rounded-md shadow-md transition-colors duration-200" onclick="toggleCoordinates()">
+                        <i class="fas fa-times-circle text-lg"></i>
+                    </button>
+                    <!-- Botón Información (Naranja activo) -->
+                    <button id="info-toggle" class="utility-btn utility-btn-inactive font-semibold rounded-md shadow-md hover:shadow-lg transition-colors duration-200" onclick="toggleInfo()">
+                        <i class="fas fa-info-circle text-lg"></i>
+                    </button>
+                </div>
+                <div class="utility-btn-row flex-1">
+                    <!-- Botón Sonido (Verde activo) -->
+                    <button id="sound-toggle" class="utility-btn utility-btn-active-sound font-semibold rounded-md shadow-md hover:shadow-lg transition-colors duration-200" onclick="toggleSound()">
+                        <i class="fas fa-volume-up text-lg"></i>
+                    </button>
+                    <!-- Botón Reiniciar Nivel (Mismo estilo que las utilidades) -->
+                     <button id="reset-level-button" class="utility-btn utility-btn-inactive font-semibold rounded-md shadow-md hover:shadow-lg transition-colors duration-200" onclick="resetCurrentLevel()" title="Reiniciar Ejercicio Actual">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- CONTENEDOR DE FEEDBACK: MENSAJE Y SIGUIENTE NIVEL -->
+    <div class="space-y-4 w-full max-w-sm sm:max-w-[500px] mb-6">
+        <!-- Mensajes -->
+        <div id="message-box" class="min-h-[50px] p-3 rounded-lg text-sm transition-all duration-300 flex items-center justify-center text-center">
+            <p class="text-gray-100">Cargando desafío...</p>
+        </div>
+
+        <!-- Botón Siguiente Ejercicio (Oculto por defecto, ahora se oculta automáticamente) -->
+        <div class="flex flex-col sm:flex-row gap-4">
+            <button id="next-button" class="w-full sm:flex-1 bg-indigo-600 text-white font-semibold py-2 rounded-lg shadow-xl hover:bg-indigo-700 transition-colors duration-200 hidden" onclick="nextChallenge()">
+                Siguiente Ejercicio
+            </button>
+        </div>
+    </div>
+    
+    <!-- TABLERO -->
+    <div class="board-container-wrapper">
+        <div id="chessboard" class="chessboard-grid">
+            <!-- Los cuadrados se generarán con JavaScript -->
+        </div>
+    </div>
+    
+    <!-- NUEVOS BOTONES DE CONTROL INFERIOR (Dificultad y Reinicio Total) -->
+    <div class="flex justify-center space-x-4 mt-6 w-full max-w-sm sm:max-w-[500px]">
+        
+        <!-- DIFICULTAD COMPACTA (Switch de Radio/Etiquetas - ocupa 2/3) -->
+        <label class="difficulty-switch-wrapper flex items-center w-2/3 shadow-inner">
+            <input type="checkbox" id="difficulty-switch" class="sr-only" onchange="toggleDifficulty()">
+            <div id="difficulty-track" class="flex w-full">
+                <span id="difficulty-label-easy" class="difficulty-option">FÁCIL</span>
+                <span id="difficulty-label-hard" class="difficulty-option">DIFÍCIL</span>
+            </div>
+        </label>
+        
+        <!-- Reiniciar Juego Completo (1/3) -->
+        <button id="reset-game-button" class="w-1/3 bg-control-red text-white text-lg font-bold py-3 rounded-lg shadow-md hover:bg-red-600 transition-colors duration-200" onclick="startGame()" title="Reiniciar Juego Completo">
+            <i class="fas fa-undo-alt"></i> Reiniciar
+        </button>
+    </div>
+    
+    <!-- COPYRIGHT -->
+    <div class="mt-4 text-center text-xs text-gray-400 w-full max-w-sm sm:max-w-[500px] sr-only">
+        © 2025 Gemini + JCaselas
+    </div>
+
+</div>
+
+<!-- PANEL FLOTANTE DE INSTRUCCIONES (MODAL) -->
+<div id="info-modal" class="modal-overlay" onclick="toggleInfo(true)">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="flex justify-between items-center border-b pb-2 mb-4 border-gray-600">
+            <h2 class="text-xl font-bold text-status-score">Instrucciones del Desafío</h2>
+            <button class="text-gray-400 hover:text-white transition-colors" onclick="toggleInfo(true)">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+        </div>
+        <p class="text-sm text-gray-200 mb-4">
+            Tu objetivo es colocar la **Dama Blanca (Q)** en un cuadrado vacío que cumpla **dos condiciones**:
+        </p>
+        <ol class="list-decimal list-inside space-y-2 text-sm text-gray-300 ml-4">
+            <li>La Dama debe atacar simultáneamente al **Rey Negro (K)** y a la otra pieza negra (Caballo, Alfil o Torre). Esto se conoce como **Ataque Doble** o *Tenedor*.</li>
+            <li>La Dama en esa posición debe ser **segura**; es decir, no puede ser capturada por el Rey ni por la otra pieza negra.</li>
+        </ol>
+        <p class="mt-4 text-xs font-semibold text-gray-400">
+            Puntuación: 100 Puntos por ejercicio resuelto + 50 Puntos de bonificación por cada solución extra.
+        </p>
+        <p class="mt-4 text-xs font-semibold text-gray-400">
+            **Modo Difícil:** Requiere encontrar *todas* las posibles soluciones de ataque doble seguro en el tablero.
+        </p>
+    </div>
+</div>
+
+<script type="module">
+    // Diccionario de piezas Font Awesome para el renderizado
+    const PIECE_SYMBOLS = {
+        'K-B': 'fas fa-chess-king',    // Rey Negro
+        'N-B': 'fas fa-chess-knight',  // Caballo Negro
+        'B-B': 'fas fa-chess-bishop',  // Alfil Negro
+        'R-B': 'fas fa-chess-rook',    // Torre Negra
+        'Q-W': 'fas fa-chess-queen'    // Dama Blanca
+    };
+
+    const PIECE_TYPES_ORDERED = ['N', 'B', 'R']; // Caballo, Alfil, Torre
+    const PIECE_NAMES = { 'N': 'Caballo', 'B': 'Alfil', 'R': 'Torre' };
+    
+    // --- Puntuación ---
+    const BASE_SCORE_PER_EXERCISE = 100;
+    const BONUS_PER_EXTRA_SOLUTION = 50;
+    const AUTO_ADVANCE_DELAY = 1500; // 1.5 segundos para avanzar automáticamente
+
+    // --- Estado del Juego ---
+    let currentChallengeIndex = -1;
+    let isGameRunning = false;
+    let isChallengeSolved = false;
+    let showCoordinates = true;
+    let currentChallenge = null;
+    let totalScore = 0;
+    
+    let isHardMode = false; // Estado de dificultad (Fácil por defecto)
+    let isSoundEnabled = true; // Estado de sonido (ON por defecto)
+    let foundSolutions = new Set(); // Soluciones encontradas en Modo Difícil
+
+    // --- Referencias DOM ---
+    let boardElement, messageBox, levelNameSpan, exerciseSpan, totalExercisesSpan, scoreSpan;
+    let nextButton, infoToggle, infoModal, coordToggle, soundToggle, resetLevelButton;
+    let difficultySwitch, diffLabelEasy, diffLabelHard;
+    
+    // --- Sonidos Tone.js ---
+    let queenPlaceSynth; 
+    let winSoundSynth;   
+    let incorrectSoundSynth; 
+    
+    // Función para inicializar todas las referencias DOM
+    function initReferences() {
+        boardElement = document.getElementById('chessboard');
+        
+        // Elementos primarios centralizados
+        messageBox = document.getElementById('message-box');
+        levelNameSpan = document.getElementById('current-level-name');
+        exerciseSpan = document.getElementById('current-exercise');
+        totalExercisesSpan = document.getElementById('total-exercises');
+        scoreSpan = document.getElementById('current-score');
+        nextButton = document.getElementById('next-button');
+
+        // Elementos de utilidad
+        infoToggle = document.getElementById('info-toggle');
+        infoModal = document.getElementById('info-modal');
+        coordToggle = document.getElementById('coord-toggle');
+        soundToggle = document.getElementById('sound-toggle');
+        resetLevelButton = document.getElementById('reset-level-button');
+        
+        // Elementos de dificultad
+        difficultySwitch = document.getElementById('difficulty-switch');
+        diffLabelEasy = document.getElementById('difficulty-label-easy');
+        diffLabelHard = document.getElementById('difficulty-label-hard');
+    }
+
+    // Inicialización de Tone.js
+    function initTone() {
+        // Sonido al colocar la Dama
+        queenPlaceSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "square" },
+            envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+        }).toDestination();
+
+        // Sonido de VICTORIA (Arpegio ascendente C Mayor) - Ajustado el Release para que suene más completo
+        winSoundSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sine" }, 
+            envelope: { attack: 0.05, decay: 0.5, sustain: 0.05, release: 0.75 }, // Aumentado release a 0.75s
+            volume: -10 
+        }).toDestination();
+        
+        // Sonido de INCORRECTO
+        incorrectSoundSynth = new Tone.PolySynth(Tone.Synth, {
+             oscillator: { type: "sawtooth" },
+             envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.1 }
+        }).toDestination();
+    }
+    
+    // Funciones de sonido
+    function playQueenSound() {
+        if (isSoundEnabled) {
+             Tone.start();
+             queenPlaceSynth.triggerAttackRelease("C5", "8n");
+        }
+    }
+    
+    function playWinSound() {
+        if (isSoundEnabled) {
+             Tone.start();
+             const now = Tone.now();
+            // Arpegio ascendente en Do Mayor: C4, E4, G4, C5 (Más lento y completo)
+            winSoundSynth.triggerAttackRelease(["C4"], "8n", now);
+            winSoundSynth.triggerAttackRelease(["E4"], "8n", now + 0.15);
+            winSoundSynth.triggerAttackRelease(["G4"], "8n", now + 0.3);
+            winSoundSynth.triggerAttackRelease("C5", "0.75", now + 0.45); // Tono final sostenido y alto
+        }
+    }
+    
+    function playIncorrectSound() {
+        if (isSoundEnabled) {
+             Tone.start();
+             // Tono bajo y rápido
+             incorrectSoundSynth.triggerAttackRelease("G2", "16n");
+        }
+    }
+
+    // --- Utilidades de Ajedrez (Funciones de Ataque y Posición) ---
+    const ALL_POSITIONS = Array.from({ length: 64 }, (_, i) => toAlgebraic(Math.floor(i / 8), i % 8));
+
+    function toAlgebraic(row, col) {
+        if (row < 0 || row > 7 || col < 0 || col > 7) return null;
+        const file = String.fromCharCode('a'.charCodeAt(0) + col);
+        const rank = 8 - row;
+        return file + rank;
+    }
+
+    function toCoords(alg) {
+        if (!alg || alg.length !== 2) return null;
+        const file = alg.charCodeAt(0) - 'a'.charCodeAt(0);
+        const rank = parseInt(alg[1]);
+        if (file < 0 || file > 7 || rank < 1 || rank > 8) return null;
+        const row = 8 - rank;
+        const col = file;
+        return { row, col };
+    }
+    
+    function getRandomPosition(exclude = []) {
+        const available = ALL_POSITIONS.filter(p => !exclude.includes(p));
+        if (available.length === 0) return null;
+        const index = Math.floor(Math.random() * available.length);
+        return available[index];
+    }
+    
+    function getChebyshevDistance(pos1, pos2) {
+        const c1 = toCoords(pos1);
+        const c2 = toCoords(pos2);
+        if (!c1 || !c2) return 0;
+        const dRow = Math.abs(c1.row - c2.row);
+        const dCol = Math.abs(c1.col - c2.col);
+        return Math.max(dRow, dCol);
+    }
+
+    function isAttacking(attackerPos, targetPos, attackerType) {
+        const attacker = toCoords(attackerPos);
+        const target = toCoords(targetPos);
+        if (!attacker || !target || attackerPos === targetPos) return false;
+
+        const dRow = Math.abs(attacker.row - target.row);
+        const dCol = Math.abs(attacker.col - target.col);
+
+        if (attackerType === 'Q') {
+            const isHorizontal = dRow === 0 && dCol > 0;
+            const isVertical = dCol === 0 && dRow > 0;
+            const isDiagonal = dRow === dCol && dRow > 0;
+            return isHorizontal || isVertical || isDiagonal;
+        } 
+        else if (attackerType === 'K') {
+            return dRow <= 1 && dCol <= 1 && (dRow + dCol > 0);
+        } 
+        else if (attackerType === 'N') {
+            return (dRow === 2 && dCol === 1) || (dRow === 1 && dCol === 2);
+        } 
+        else if (attackerType === 'B') {
+            return dRow === dCol && dRow > 0;
+        } 
+        else if (attackerType === 'R') {
+            return (dRow === 0 && dCol > 0) || (dCol === 0 && dRow > 0);
+        }
+
+        return false;
+    }
+
+    function isQueenSafe(qPos, currentPieces) {
+        // Piezas negras que pueden capturar: Rey y la otra pieza (Caballo/Alfil/Torre)
+        for (const piece of currentPieces) {
+            if (isAttacking(piece.pos, qPos, piece.type)) {
+                return false; 
+            }
+        }
+        return true; 
+    }
+
+    function isDoubleAttack(qPos, targetPositions) {
+        const target1 = targetPositions[0];
+        const target2 = targetPositions[1];
+
+        const attacks1 = isAttacking(qPos, target1, 'Q');
+        const attacks2 = isAttacking(qPos, target2, 'Q');
+
+        return attacks1 && attacks2;
+    }
+
+    // --- Generación Dinámica de Desafíos ---
+
+    function generateChallenge(pieceType) {
+        let kingPos, piecePos;
+        let safeForkPositions = [];
+        let attempts = 0;
+        const MAX_ATTEMPTS = 500;
+        const minDistance = 4; // Asegurar que las piezas negras no estén muy cerca
+        let currentPieces = [];
+
+        while (attempts < MAX_ATTEMPTS && safeForkPositions.length === 0) {
+            attempts++;
+            
+            kingPos = getRandomPosition();
+            let validPiecePos = false;
+            let piecePosAttempts = 0;
+            
+            while (!validPiecePos && piecePosAttempts < 100) {
+                piecePos = getRandomPosition([kingPos]);
+                // La distancia de Chebyshev ayuda a asegurar que no estén adyacentes al azar.
+                if (getChebyshevDistance(kingPos, piecePos) >= minDistance) {
+                    validPiecePos = true;
+                }
+                piecePosAttempts++;
+            }
+            
+            if (!validPiecePos) continue; 
+
+            currentPieces = [
+                { type: 'K', color: 'B', pos: kingPos },
+                { type: pieceType, color: 'B', pos: piecePos }
+            ];
+            
+            safeForkPositions = [];
+            
+            for (const pos of ALL_POSITIONS) {
+                // La Dama no puede ir en las posiciones ocupadas
+                if (pos === kingPos || pos === piecePos) continue;
+
+                const isFork = isDoubleAttack(pos, [kingPos, piecePos]);
+                
+                // Debe ser Ataque Doble Y seguro
+                if (isFork && isQueenSafe(pos, currentPieces)) {
+                    safeForkPositions.push(pos);
+                }
+            }
+        }
+
+        if (safeForkPositions.length > 0) {
+            return {
+                level: PIECE_TYPES_ORDERED.indexOf(pieceType) + 1,
+                name: `Rey y ${PIECE_NAMES[pieceType]}`,
+                pieces: currentPieces,
+                targets: [kingPos, piecePos],
+                solution: safeForkPositions.sort() // Soluciones ordenadas para Hard Mode
+            };
+        }
+        
+        console.error(`Fallo al generar un desafío seguro K + ${pieceType}.`);
+        return null; 
+    }
+
+    // --- Lógica del Juego ---
+
+    window.startGame = function() {
+        if (!boardElement) { 
+            // Esto solo pasa si se llama muy rápido, esperamos a que window.onload inicie referencias
+            initReferences();
+            initTone(); 
+        }
+
+        currentChallengeIndex = 0;
+        isGameRunning = true;
+        totalScore = 0;
+        updateScore(); 
+       
+        loadChallenge();
+    }
+    
+    // Reiniciar solo el nivel actual
+    window.resetCurrentLevel = function() {
+         if (!isGameRunning) {
+             showMessage("¡El juego no ha comenzado! Presiona el botón de Reiniciar Juego (circulo con flecha) para empezar.", 'bg-gray-700 text-gray-100');
+             return;
+         }
+         // Si el nivel ya estaba resuelto, descontamos los puntos para la reintentar
+         if (isChallengeSolved) {
+            // Calculamos los puntos que ganó y los restamos
+            const totalSolutions = currentChallenge.solution.length;
+            // Calcular la puntuación ganada (solo si ya estaba resuelto)
+            const scoreEarned = BASE_SCORE_PER_EXERCISE + (isHardMode ? (foundSolutions.size - 1) * BONUS_PER_EXTRA_SOLUTION : 0);
+            totalScore = Math.max(0, totalScore - scoreEarned);
+            updateScore();
+         }
+         
+         // Recargamos el mismo desafío, reseteando las soluciones encontradas
+         isChallengeSolved = false;
+         foundSolutions.clear(); 
+         nextButton.classList.add('hidden');
+         
+         const modeMsg = isHardMode ? `(Difícil: ${currentChallenge.solution.length} Soluciones)` : `(Fácil: 1 Solución)`;
+         showMessage(`Nivel reiniciado. Vuelve a colocar tu Dama (Q). ${modeMsg}`, 'bg-status-moves text-white font-bold');
+         
+         renderBoard(currentChallenge.pieces, null, false, Array.from(foundSolutions));
+    }
+
+    function loadChallenge() {
+        // Hay 3 tipos de piezas (N, B, R), repetidos 5 veces = 15 ejercicios
+        const TOTAL_EXERCISES = 15;
+        if (currentChallengeIndex >= TOTAL_EXERCISES) { 
+            endGame();
+            return;
+        }
+
+        isChallengeSolved = false;
+        foundSolutions.clear(); 
+        nextButton.classList.add('hidden');
+
+        // Determinar qué pieza negra generar (Caballo, Alfil, o Torre) - Repetición 5 veces cada tipo
+        const REPETITIONS = 5;
+        const pieceIndex = Math.floor(currentChallengeIndex / REPETITIONS) % PIECE_TYPES_ORDERED.length;
+        const pieceType = PIECE_TYPES_ORDERED[pieceIndex];
+
+        currentChallenge = generateChallenge(pieceType);
+
+        if (!currentChallenge) {
+             showMessage("Error: No se pudo generar el desafío. Reiniciando juego.", 'bg-incorrect-square text-white font-bold');
+             setTimeout(startGame, 2000);
+             return;
+        }
+
+        // Actualizar información del nivel
+        levelNameSpan.textContent = currentChallenge.name;
+        exerciseSpan.textContent = currentChallengeIndex + 1;
+        totalExercisesSpan.textContent = TOTAL_EXERCISES;
+        
+        // Limpiar el tablero y el mensaje
+        renderBoard(currentChallenge.pieces);
+        let modeMsg = isHardMode ? `(Difícil: Hay ${currentChallenge.solution.length} soluciones)` : `(Fácil: Solo necesitas una)`;
+        showMessage(`Haz clic en un cuadrado vacío para colocar tu Dama (Q). ${modeMsg}`, 'text-gray-100 bg-gray-700');
+    }
+
+    function checkMove(qPos) {
+        if (isChallengeSolved || !isGameRunning || !currentChallenge) return;
+
+        const { pieces, targets, solution } = currentChallenge;
+        
+        const isOccupied = pieces.some(p => p.pos === qPos);
+        if (isOccupied) {
+             showMessage(`¡Incorrecto! No puedes colocar la Dama en ${qPos} porque ya está ocupado.`, 'bg-status-score text-gray-800 font-bold');
+             playIncorrectSound();
+             return;
+        }
+
+        const isSolution = solution.includes(qPos);
+        const currentSquare = document.querySelector(`[data-alg="${qPos}"]`);
+
+        if (isSolution) {
+            
+            if (isHardMode && foundSolutions.has(qPos)) {
+                showMessage(`Ya encontraste esta solución (${qPos}). Faltan ${solution.length - foundSolutions.size} soluciones.`, 'bg-gray-600 text-gray-100');
+                return;
+            }
+            
+            // 1. Dibuja la Dama en la posición elegida
+            renderBoard(pieces, qPos, true, Array.from(foundSolutions)); 
+
+            const totalSolutions = solution.length;
+            
+            if (isHardMode) {
+                foundSolutions.add(qPos);
+                
+                // Aplicar clase correcta al cuadrado
+                currentSquare.classList.add('correct-square');
+                
+                if (foundSolutions.size === solution.length) {
+                    isChallengeSolved = true;
+                    // Solo se suma la puntuación al completar todas
+                    const scoreEarned = BASE_SCORE_PER_EXERCISE + (totalSolutions - 1) * BONUS_PER_EXTRA_SOLUTION;
+                    totalScore += scoreEarned;
+                    updateScore();
+                    
+                    showMessage(`¡VICTORIA! Encontraste las ${totalSolutions} soluciones. Ganaste ${scoreEarned} Pts.`, 'bg-correct-square text-white font-bold text-lg');
+                    
+                    playWinSound(); 
+                    
+                    // --- CAMBIO AUTOMÁTICO DE NIVEL EN MODO DIFÍCIL ---
+                    setTimeout(nextChallenge, AUTO_ADVANCE_DELAY);
+
+                    // Deshabilitar clics hasta el siguiente nivel
+                    document.querySelectorAll('.square').forEach(sq => sq.onclick = null);
+
+                } else {
+                    // Solo sonido de colocación por solución parcial
+                    showMessage(`¡Solución encontrada en ${qPos}! Faltan ${totalSolutions - foundSolutions.size} soluciones.`, 'bg-correct-square text-white font-bold');
+                    playQueenSound();
+                }
+                
+            } else { // Modo Fácil
+                isChallengeSolved = true;
+                totalScore += BASE_SCORE_PER_EXERCISE; // Solo la base por encontrar una
+                updateScore();
+                
+                showMessage(`¡Correcto! La Dama en ${qPos} es la solución. Ganaste ${BASE_SCORE_PER_EXERCISE} Pts.`, 'bg-correct-square text-white font-bold');
+                
+                playWinSound(); 
+                
+                // --- CAMBIO AUTOMÁTICO DE NIVEL EN MODO FÁCIL ---
+                setTimeout(nextChallenge, AUTO_ADVANCE_DELAY);
+
+
+                // Re-renderizar para aplicar el estilo 'correct-square' y eliminar 'selected-square'
+                renderBoard(pieces, qPos);
+                document.querySelector(`[data-alg="${qPos}"]`).classList.add('correct-square');
+                
+                // Deshabilitar clics hasta el siguiente nivel
+                document.querySelectorAll('.square').forEach(sq => sq.onclick = null);
+            }
+
+        } else {
+            // Re-evaluar el movimiento para dar feedback específico
+            const isSafe = isQueenSafe(qPos, pieces);
+            const isFork = isDoubleAttack(qPos, targets);
+            
+            let reason = "";
+            if (!isFork) {
+                reason = "Es segura, pero no logra el **Ataque Doble**.";
+            } else if (!isSafe) {
+                const attacker = pieces.find(p => isAttacking(p.pos, qPos, p.type));
+                reason = `No es segura. Puede ser capturada por el **${PIECE_NAMES[attacker.type]}** negro en ${attacker.pos}.`;
+            } else {
+                reason = "Logra el ataque doble y es segura, pero no es la posición de solución esperada para este ejercicio."; 
+            }
+
+            showMessage(`¡Incorrecto! ${reason} Inténtalo de nuevo.`, 'bg-incorrect-square text-white font-bold');
+            playIncorrectSound();
+            
+            // Aplicar la animación de pulso
+            currentSquare.classList.add('incorrect-square'); 
+            
+            // Revertir la pieza después de un breve tiempo
+            setTimeout(() => {
+                // Si la solución ya fue encontrada parcialmente en Hard Mode, la mantenemos visible.
+                renderBoard(pieces, null, false, Array.from(foundSolutions));
+            }, 1500);
+        }
+    }
+
+    window.nextChallenge = function() {
+        // Ocultar el botón si por alguna razón no se ocultó antes
+        nextButton.classList.add('hidden');
+        currentChallengeIndex++;
+        loadChallenge();
+    }
+    
+    function updateScore() {
+        scoreSpan.textContent = totalScore;
+    }
+
+    function endGame() {
+        // Re-definir TOTAL_EXERCISES para el ámbito de endGame
+        const TOTAL_EXERCISES = 15;
+        isGameRunning = false;
+        renderBoard([]); // Tablero vacío
+        showMessage(`¡Juego Terminado! Puntuación Final: ${totalScore} Pts. ¡Felicidades!`, 'bg-status-score text-gray-800 font-bold text-xl');
+        
+        nextButton.classList.add('hidden');
+        
+        levelNameSpan.textContent = "Finalizado";
+        exerciseSpan.textContent = TOTAL_EXERCISES; // Muestra el número final correcto
+    }
+
+    function showMessage(msg, className) {
+        // Actualiza el cuadro de mensaje central
+        messageBox.className = `min-h-[50px] p-3 rounded-lg text-sm transition-all duration-300 flex items-center justify-center ${className}`;
+        messageBox.innerHTML = `<p class="text-center">${msg}</p>`;
+    }
+
+    // --- Control de UI ---
+    
+    window.toggleDifficulty = function() {
+        // El switch de dificultad se ha movido
+        isHardMode = difficultySwitch.checked;
+        
+        // Actualiza la visualización de las etiquetas basado en el estado del switch
+        if (isHardMode) {
+            diffLabelEasy.style.backgroundColor = 'transparent';
+            diffLabelEasy.style.color = '#9ca3af';
+            diffLabelEasy.style.boxShadow = 'none';
+
+            diffLabelHard.style.backgroundColor = '#f59e0b'; // status-score
+            diffLabelHard.style.color = '#1f2937';
+            diffLabelHard.style.boxShadow = '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)';
+        } else {
+            diffLabelEasy.style.backgroundColor = '#3b82f6'; // status-moves
+            diffLabelEasy.style.color = 'white';
+            diffLabelEasy.style.boxShadow = '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)';
+
+            diffLabelHard.style.backgroundColor = 'transparent';
+            diffLabelHard.style.color = '#9ca3af';
+            diffLabelHard.style.boxShadow = 'none';
+        }
+
+
+        // Si el juego está en curso, forzar una recarga para aplicar el modo
+        if (isGameRunning) {
+            currentChallengeIndex = 0;
+            loadChallenge();
+            showMessage(`Modo cambiado a **${isHardMode ? 'Difícil' : 'Fácil'}**. El desafío se ha reiniciado.`, 'bg-indigo-600 text-white font-bold');
+        } else {
+            // No hacemos nada si el juego no ha empezado, el startGame inicial lo configurará
+        }
+    }
+
+    window.toggleSound = function() {
+        isSoundEnabled = !isSoundEnabled;
+        
+        if (isSoundEnabled) {
+            soundToggle.classList.remove('utility-btn-inactive');
+            soundToggle.classList.add('utility-btn-active-sound');
+            soundToggle.innerHTML = '<i class="fas fa-volume-up text-lg"></i>';
+        } else {
+            soundToggle.classList.remove('utility-btn-active-sound');
+            soundToggle.classList.add('utility-btn-inactive');
+            soundToggle.innerHTML = '<i class="fas fa-volume-off text-lg"></i>';
+        }
+    }
+    
+    window.toggleCoordinates = function() {
+        showCoordinates = !showCoordinates;
+        
+        if (showCoordinates) {
+             coordToggle.classList.remove('utility-btn-inactive');
+             coordToggle.classList.add('utility-btn-active-coord');
+             coordToggle.innerHTML = '<i class="fas fa-times-circle text-lg"></i>';
+        } else {
+             coordToggle.classList.remove('utility-btn-active-coord');
+             coordToggle.classList.add('utility-btn-inactive');
+             coordToggle.innerHTML = '<i class="fas fa-hashtag text-lg"></i>';
+        }
+       
+        // Volver a renderizar para mostrar/ocultar coordenadas
+        renderBoard(currentChallenge ? currentChallenge.pieces : [], null, false, Array.from(foundSolutions));
+    }
+
+    window.toggleInfo = function(forceClose = false) {
+        const isActive = infoModal.classList.contains('active');
+        
+        if (isActive || forceClose) {
+            infoModal.classList.remove('active');
+            infoToggle.classList.remove('utility-btn-active-info');
+            infoToggle.classList.add('utility-btn-inactive');
+            infoToggle.innerHTML = '<i class="fas fa-info-circle text-lg"></i>';
+        } else {
+            infoModal.classList.add('active');
+            infoToggle.classList.remove('utility-btn-inactive');
+            infoToggle.classList.add('utility-btn-active-info');
+            infoToggle.innerHTML = '<i class="fas fa-times-circle text-lg"></i>';
+        }
+    }
+
+    // --- Renderizado del Tablero ---
+
+    /**
+     * @param {Array} pieces - Piezas iniciales (Negras).
+     * @param {string | null} queenPos - Posición temporal de la Dama.
+     * @param {boolean} isSelected - Si la Dama está en estado de selección.
+     * @param {Array<string>} [solvedPositions=[]] - Posiciones correctas encontradas (solo para Hard Mode).
+     */
+    function renderBoard(pieces = [], queenPos = null, isSelected = false, solvedPositions = []) {
+        if (!boardElement) return;
+        boardElement.innerHTML = '';
+        
+        for (let row = 0; row < 8; row++) {
+            for (let col = 0; col < 8; col++) {
+                const algebraic = toAlgebraic(row, col);
+                const isLight = (row + col) % 2 === 0;
+                const square = document.createElement('div');
+                
+                square.className = `square ${isLight ? 'light' : 'dark'}`;
+                square.setAttribute('data-alg', algebraic);
+                
+                // Solo permitimos clics si el juego está activo y el desafío no está resuelto
+                if (isGameRunning && !isChallengeSolved) {
+                    square.onclick = () => checkMove(algebraic);
+                } else {
+                    square.onclick = null;
+                }
+
+                // 1. Colocar piezas iniciales (Negras)
+                const pieceData = pieces.find(p => p.pos === algebraic);
+                if (pieceData) {
+                    const faClass = PIECE_SYMBOLS[`${pieceData.type}-${pieceData.color}`];
+                    square.innerHTML = `<i class="piece ${faClass} ${pieceData.type}-${pieceData.color}">`;
+                    square.classList.add('occupied');
+                    square.onclick = null; // No se puede hacer clic en piezas
+                }
+                
+                // 2. Colocar la Dama Blanca
+                if (queenPos === algebraic) {
+                    const faClass = PIECE_SYMBOLS['Q-W'];
+                    square.innerHTML = `<i class="piece ${faClass} Q-W"></i>`;
+                    if (isSelected) {
+                        square.classList.add('selected-square');
+                    }
+                }
+                
+                // 3. Marcar soluciones encontradas (Hard Mode)
+                if (solvedPositions.includes(algebraic) && algebraic !== queenPos) {
+                    square.classList.add('correct-square');
+                }
+
+                boardElement.appendChild(square);
+            }
+        }
+        
+        // Mostrar coordenadas si están habilitadas
+        if (showCoordinates) {
+            addCoordinates();
+        }
+    }
+    
+    function addCoordinates() {
+        // Filas (1-8 a la izquierda)
+        for (let r = 0; r < 8; r++) {
+            const rowSquare = document.querySelector(`.chessboard-grid > .square:nth-child(${r * 8 + 1})`);
+            if (rowSquare) {
+                const rankLabel = document.createElement('span');
+                rankLabel.className = 'coord-label absolute left-0 top-0 text-xs p-1 opacity-70 font-semibold';
+                rankLabel.textContent = 8 - r;
+                
+                rankLabel.style.color = r % 2 === 0 ? '#1f2937' : 'white';
+                rowSquare.appendChild(rankLabel);
+            }
+        }
+        // Columnas (a-h en la parte inferior)
+        for (let c = 0; c < 8; c++) {
+            const colSquare = document.querySelector(`.chessboard-grid > .square:nth-child(${7 * 8 + (c + 1)})`);
+            if (colSquare) {
+                const fileLabel = document.createElement('span');
+                fileLabel.className = 'coord-label absolute bottom-0 right-0 text-xs p-1 opacity-70 font-semibold';
+                fileLabel.textContent = String.fromCharCode('a'.charCodeAt(0) + c);
+                
+                fileLabel.style.color = (7 + c) % 2 === 0 ? '#1f2937' : 'white';
+                colSquare.appendChild(fileLabel);
+            }
+        }
+    }
+
+    // Inicialización al cargar la página
+    window.onload = () => {
+        // 1. Obtener todas las referencias DOM
+        initReferences();
+        // 2. Inicializar el motor de sonido (Tone.js)
+        initTone();
+
+        // 3. Inicializar el tablero (solo la cuadrícula y coordenadas)
+        renderBoard();
+
+        // 4. Inicializar el estado de la UI
+        updateScore();
+        
+        // Coordenadas inician ON (Activo: azul)
+        coordToggle.classList.add('utility-btn-active-coord');
+        coordToggle.innerHTML = '<i class="fas fa-times-circle text-lg"></i>';
+        
+        // Información inicia OFF (Inactivo: gris)
+        infoToggle.classList.add('utility-btn-inactive');
+        infoToggle.innerHTML = '<i class="fas fa-info-circle text-lg"></i>';
+        
+        // Sonido inicia ON (Activo: verde)
+        soundToggle.classList.add('utility-btn-active-sound');
+        soundToggle.innerHTML = '<i class="fas fa-volume-up text-lg"></i>';
+        
+        // El botón Reiniciar Nivel debe ser inactivo
+        resetLevelButton.classList.add('utility-btn-inactive');
+        resetLevelButton.innerHTML = '<i class="fas fa-sync-alt text-lg"></i>';
+        
+        // Dificultad inicia Fácil
+        difficultySwitch.checked = false; // Asegura que el switch esté en Fácil
+        toggleDifficulty(); // Llama para inicializar la UI de dificultad
+        
+        // El total de ejercicios es 15
+        totalExercisesSpan.textContent = 15;
+        levelNameSpan.textContent = '---';
+        
+        // 5. INICIA EL JUEGO AUTOMÁTICAMENTE
+        startGame();
+    };
+</script>
+
+</body>
+</html>
